@@ -1,0 +1,2 @@
+packages_sampled,local_reference_packages_created,anchor_count,median_portable_witness_json_bytes,median_cold_verify_us,p99_cold_verify_us,median_warm_verify_us,p99_warm_verify_us,cold_definition,anchor_backend,scope
+128,4096,10,4942.0,1227.6025,1321.7586400000002,237.0615,274.26944000000003,clear immutable signature-result cache; decode and check complete witness,local SQLite append-only log with in-process 3-of-4 prepare/commit certificates,measured local reference execution; consensus network throughput unmeasured

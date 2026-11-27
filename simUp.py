@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Created on Wed Jul 21 14:04:17 2026
-@author: gowher.parry
-
 HTGL analytical-feasibility simulation.
 
 This program evaluates whether an analytical metadata-only Hybrid Trust and Governance Layer (HTGL) has a bounded workload, storage footprint, anchor rate, and post-erasure verification structure at represented populations up to 450 million participants.  It is not a blockchain benchmark, a legal-compliance test, a physical-deletion proof, or a production HTGL prototype.
@@ -18,8 +15,8 @@ The simulation deliberately separates four kinds of evidence:
 
 Documented constants are cited next to their definitions and exported to ``htgl_data/assumptions_and_sources.csv``.  Governance interaction rates for which no suitable public national trace is available are explicitly labelled research assumptions and are subjected to uncertainty/sensitivity analysis.
 
-The default command (``python simUp.py``) performs the publication run and writes machine-readable data, paper tables, vector/raster figures, captions, validation checks, and cryptographic file manifests.  ``plots.py`` may be used later to regenerate figures from the authoritative CSV outputs. 
-Core dependencies: Python 3.10+, NumPy, pandas, Matplotlib.
+The default command (``python simUp.py``) performs the publication run and writes machine-readable data, paper tables, vector/raster figures, captions, validation checks, and cryptographic file manifests.  ``--figures-only`` regenerates tables and figures from the authoritative CSV outputs.
+Core dependencies: Python 3.10+, NumPy, pandas, Matplotlib, cryptography.
 """
 
 from __future__ import annotations
@@ -57,7 +54,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,
 # Reproducibility and output contract
 # ---------------------------------------------------------------------------
 
-SIMUP_CODE_VERSION = "simUp-v8-review-revision"
+SIMUP_CODE_VERSION = "simUp-v9"
 RUN_PROFILE = "publication"
 SUBMITTED_PAPER: Path | None = None
 SEED = 20_260_717
@@ -3743,6 +3740,24 @@ def verify_abstract_package(
     return EvidenceVerifier(trust, replay).verify(package, target, mode)
 
 
+def self_consistent_target(package: EvidencePackage) -> AuditTarget:
+    """Ablation only: derive the target from the witness instead of case records."""
+    m, request = package.metadata, package.request
+    return AuditTarget(
+        m.tenant_id,
+        m.event_id,
+        m.resource_id,
+        m.policy_id,
+        request.request_id,
+        package.tombstone.custodian_id,
+        request.scope,
+        package.origin_proof.batch_id,
+        package.request_proof.batch_id,
+        package.leaf,
+        request_leaf(request, package.request_signature),
+    )
+
+
 def flip_first_byte(value: bytes) -> bytes:
     return bytes((value[0] ^ 1,)) + value[1:]
 
@@ -4338,6 +4353,16 @@ def formal_model_experiment() -> tuple[pd.DataFrame, pd.DataFrame]:
         if FORMAL_MODEL_EVENTS > 1:
             exercise(
                 "coherent_whole_witness_substitution", next_p, target, False, "AUDIT_TARGET_MISMATCH"
+            )
+            # Ablation: a verifier without an independent target can only check the
+            # witness against identifiers taken from the witness itself. The same
+            # substituted witness then passes, which is the attack TargetMatch blocks.
+            exercise(
+                "substitution_without_independent_target",
+                next_p,
+                self_consistent_target(next_p),
+                True,
+                "VERIFIED_POST_ERASURE",
             )
             exercise(
                 "cross_event_tombstone_substitution",
@@ -5210,87 +5235,87 @@ def export_protocol_specification() -> None:
     )
 
 
-def export_reviewer_traceability(trace_supplied: bool) -> None:
+def export_claim_traceability(trace_supplied: bool) -> None:
     checks = [
         (
-            "R1.1",
+            "T01",
             "Canonical witness, domain bytes and opening generation",
             "Versioned binary codec, exact domain bytes, OS CSPRNG and explicit confidentiality assumptions",
             "evidence_protocol_specification.json; canonical_test_vectors.json; protocol_conformance_checks.csv",
             "executed",
         ),
         (
-            "R1.2",
+            "T02",
             "Record-size derivation and redundant leaf",
             "Field-level legacy sizing assumptions plus independently summed measured codec sizes, with leaf counted explicitly",
             "record_size_field_breakdown.csv; record_size_totals.csv",
             "executed",
         ),
         (
-            "R1.3",
+            "T03",
             "Component and coherent whole-witness substitution",
             "Independently supplied target binds tenant, event, resource, policy, request, custodian, scope and batch contexts",
             "formal_model_verification.csv; worked_audit_target.json",
             "executed",
         ),
         (
-            "R1.4",
+            "T04",
             "Replay identity, restart and matrix",
             "Canonical declaration identity with atomic per-verifier admission and exact reason checks",
             "formal_model_verification.csv; protocol_conformance_checks.csv",
             "executed",
         ),
         (
-            "R1.5",
+            "T05",
             "Retained metadata and linkability",
             "Versioned field catalogue and identifier equality linkage under explicit visibility assumptions",
             "retained_metadata_catalogue.csv; metadata_linkage_metrics.csv",
             "executed for the stated linkage model",
         ),
         (
-            "R1.6",
+            "T06",
             "Workload ranges and justification",
             "Event-granularity rationale, declared MMPP dwell assumptions, LHS and uncertainty outputs",
             "workload_assumption_rationale.csv; burst_assumption_rationale.csv; uncertainty_summary.csv",
             "executed design study",
         ),
         (
-            "R1.7",
+            "T07",
             "3,500 TPS reference provenance",
             "Configuration-specific external point labelled and cited in figures and source register",
             "assumptions_and_sources.csv; paper_artifacts/figure_captions.md",
             "documented literature comparison",
         ),
         (
-            "R1.8",
+            "T08",
             "Comparison with Basu and Yang",
             "Literature comparison belongs in the manuscript discussion",
             "",
             "outside simulation scope",
         ),
         (
-            "R2.1",
+            "T09",
             "Repeat audit versus replay",
             "Repeat inspection, duplicate/conflicting registration, restart and independent verifier tests",
             "formal_model_verification.csv",
             "executed",
         ),
         (
-            "R2.2",
+            "T10",
             "Request authority, scope and custodian coverage",
             "Anchored signed requests, exact scope matching, declared-roster coverage and separate false-declaration ground truth",
             "custodian_coverage_cases.json; protocol_conformance_checks.csv; false_declaration_ground_truth.csv",
             "executed for declared custody",
         ),
         (
-            "R2.3",
+            "T11",
             "Checker reproducibility and external predicates",
             "Portable worked witness and public trust registry; real Ed25519 checks, quorum certificate checks, exact fault counts",
             "worked_witness.json; public_trust_registry.json; formal_model_verification.csv",
             "executed local reference backend",
         ),
         (
-            "R2.4",
+            "T12",
             "Operational trace or end-to-end implementation",
             "Complete local reference pipeline, trace ingestion, observed event-time replay and training/holdout comparison",
             "local_reference_pipeline_timings.csv; trace_conformance/; trace_replay/ if supplied",
@@ -5301,35 +5326,35 @@ def export_reviewer_traceability(trace_supplied: bool) -> None:
             ),
         ),
         (
-            "R2.4 storage",
+            "T13",
             "Compact witness comparison",
             "Measured encoded independent paths, shared nodes, leaf-only regeneration and compressed paths; exact retrieved proof verification",
             "retention_policy_measurements.csv; storage_policy_comparison.csv; event_class_retention_comparison.csv",
             "executed",
         ),
         (
-            "R2 minor",
+            "T14",
             "3.17 versus 3.16 anchors/s",
             "Deterministic and temporal estimators exported side by side without rounding ambiguity",
             "paper_batching_reconciliation.csv",
             "executed",
         ),
         (
-            "R3 workload",
+            "T15",
             "Synthetic versus real workloads and scale",
             "Separate analytical design envelopes, stochastic stress estimates and optional trace replay",
             "temporal_scenario_summary.csv; trace_conformance/; reproducibility_manifest.csv",
             "conditional model plus trace path",
         ),
         (
-            "R3 storage",
+            "T16",
             "Retention and replica cost",
             "Path-inclusive accounting, actual compact proof representations, class horizons and 1/3/5 copies",
             "storage_policy_comparison.csv; event_class_retention_comparison.csv",
             "executed",
         ),
         (
-            "R3 authenticity",
+            "T17",
             "Practical authenticity and finality validation",
             "Local durable authenticated log, separate role-bound signatures, quorum faults and measured local verification",
             "protocol_conformance_checks.csv; local_reference_verification_timings.csv",
@@ -5338,9 +5363,9 @@ def export_reviewer_traceability(trace_supplied: bool) -> None:
     ]
     write_csv(
         pd.DataFrame(
-            checks, columns=["review_comment", "concern", "implemented_response", "evidence", "status"]
+            checks, columns=["item", "concern", "implemented_response", "evidence", "status"]
         ),
-        DATA / "reviewer_comment_traceability.csv",
+        DATA / "claim_evidence_traceability.csv",
     )
 
 
@@ -5694,6 +5719,26 @@ def validator_utilization_compatibility(
     return frame
 
 
+def host_processor() -> str:
+    try:
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                return f"{line.split(':', 1)[1].strip()} x {os.cpu_count()}"
+    except OSError:
+        pass
+    return f"{platform.processor() or platform.machine()} x {os.cpu_count()}"
+
+
+def host_memory_gib() -> float:
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemTotal:"):
+                return round(int(line.split()[1]) / 2**20, 1)
+    except OSError:
+        pass
+    return float("nan")
+
+
 def write_paper_and_reproducibility_artifacts(
     baseline_mc: pd.DataFrame,
     population_results: pd.DataFrame,
@@ -5891,6 +5936,8 @@ def write_paper_and_reproducibility_artifacts(
         "cryptography_version": importlib.metadata.version("cryptography"),
         "sqlite_version": sqlite3.sqlite_version,
         "platform": platform.platform(),
+        "processor": host_processor(),
+        "memory_gib": host_memory_gib(),
         "statistical_results_deterministic_given_code_seed_and_dependencies": True,
         "cryptographic_openings_and_key_material": "fresh OS randomness; protocol artifact hashes vary",
         "timings": "measured wall-clock durations; machine dependent",
@@ -6605,7 +6652,7 @@ def run_validation_audit() -> pd.DataFrame:
         "conflicting_declaration_identity",
     }
     record(
-        "reviewer_fault_coverage",
+        "fault_class_coverage",
         required_cases <= set(formal.case),
         len(required_cases & set(formal.case)),
         "all requested distinct fault classes executed",
@@ -6699,12 +6746,12 @@ def run_validation_audit() -> pd.DataFrame:
         len(matches),
         "exact representations match measured serialized lengths and all sampled proofs verify",
     )
-    traceability = pd.read_csv(DATA / "reviewer_comment_traceability.csv")
+    traceability = pd.read_csv(DATA / "claim_evidence_traceability.csv")
     record(
-        "reviewer_comments_mapped",
-        len(traceability) == 17 and traceability.review_comment.is_unique,
+        "claim_items_mapped",
+        len(traceability) == 17 and traceability["item"].is_unique,
         len(traceability),
-        "one evidence row per mapped reviewer concern",
+        "one evidence row per mapped claim",
     )
 
     mmpp = pd.read_csv(DATA / "mmpp_state_model.csv")
@@ -6978,7 +7025,7 @@ def execute_simulation(arguments: argparse.Namespace) -> int:
     batching_implementation_experiments()
     metadata_linkage_experiments()
     trace_conformance_experiment()
-    export_reviewer_traceability(bool(arguments.trace_csv))
+    export_claim_traceability(bool(arguments.trace_csv))
     export_result_reconciliation()
     utilization = validator_utilization_compatibility(
         baseline_mc, scenario_results, population_results, temporal_summary
@@ -7032,8 +7079,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     BASE = arguments.output_dir.resolve()
     DATA, ARTIFACTS = BASE / "htgl_data", BASE / "paper_artifacts"
     TABLES, FIGURES = ARTIFACTS / "tables", ARTIFACTS / "figures"
-    candidate = arguments.submitted_paper or SOURCE_DIR / "1571348117 paper.pdf"
-    SUBMITTED_PAPER = candidate.resolve() if candidate.is_file() else None
+    candidate = arguments.submitted_paper
+    SUBMITTED_PAPER = candidate.resolve() if candidate and candidate.is_file() else None
     if arguments.submitted_paper and not SUBMITTED_PAPER:
         raise ValueError("the supplied manuscript is not a readable file")
     for source in (arguments.trace_csv, SUBMITTED_PAPER):

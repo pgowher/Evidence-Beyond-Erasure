@@ -2,3 +2,5 @@ numpy>=1.24,<3
 pandas>=2.0,<3
 matplotlib>=3.7,<4
 cryptography>=40
+seaborn>=0.13
+openpyxl>=3.1

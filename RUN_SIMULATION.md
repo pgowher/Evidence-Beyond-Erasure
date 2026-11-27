@@ -36,7 +36,7 @@ python simUp.py \
 
 Inspection is repeatable. To admit the declaration as a new entry, add `--register-declaration --replay-db runs/auditor.sqlite --verifier-id 00000000000000000000000000000001`. The first valid admission succeeds. A subsequent admission with the same identity and contents returns `DUPLICATE_DECLARATION` and exit status 2. A changed declaration under the same identity returns `CONFLICTING_DECLARATION`. Restart preserves the namespace state. Independent verifier namespaces may each register the declaration.
 
-Protocol v2 uses canonical framed binary records. The exported JSON wrapper carries these bytes as lowercase hexadecimal. The target pins the expected tenant, event, resource, policy, request, custodian, scope, both batch IDs and both leaf digests. Request verification checks the declared roster, authorized scope, and chronology from the origin to the declaration. The verifier checks signed timestamp order. The local fixture constructs both anchors before declaration. Case completeness is assessed for the roster in the authenticated request. The protocol specification and worked witness describe the v2 construction for the revised manuscript.
+Protocol v2 uses canonical framed binary records. The exported JSON wrapper carries these bytes as lowercase hexadecimal. The target pins the expected tenant, event, resource, policy, request, custodian, scope, both batch IDs and both leaf digests. Request verification checks the declared roster, authorized scope, and chronology from the origin to the declaration. The verifier checks signed timestamp order. The local fixture constructs both anchors before declaration. Case completeness is assessed for the roster in the authenticated request. The protocol specification and worked witness describe the v2 construction used in the manuscript.
 
 ## Replay an operational trace
 
@@ -62,9 +62,9 @@ The trace outputs contain exposure-normalized rates, parent delays, observed eve
 
 | Output in `htgl_data/` | Contents |
 |---|---|
-| `reviewer_comment_traceability.csv` | Each reviewer point, its implementation and the corresponding evidence |
+| `claim_evidence_traceability.csv` | Each evaluated claim, its implementation and the corresponding evidence |
 | `validation_report.csv` | Blocking checks for reproducibility, storage identities, workloads and protocol coverage |
-| `formal_model_verification.csv` | Fault, replay and boundary test counts, outcomes, reason codes and measured timings |
+| `formal_model_verification.csv` | Fault, replay and boundary test counts, outcomes, reason codes and measured timings. The row `substitution_without_independent_target` is an ablation: the same substituted witnesses checked against identifiers taken from the witness itself |
 | `protocol_conformance_checks.csv` | Canonical byte vectors, odd trees, distinct audit targets, custody coverage, concurrent admission, quorum faults and restart |
 | `evidence_protocol_specification.json` and `canonical_test_vectors.json` | Exact serialization, domain bytes, trusted inputs and public test vectors |
 | `record_size_field_breakdown.csv` and `record_size_totals.csv` | Legacy sizing assumptions and actual binary codec lengths, including the retained redundant leaf |
@@ -84,3 +84,32 @@ The 3,500 TPS line marks the configuration-specific Fabric result. Other service
 The signature and persistence implementation uses the documented Ed25519 and SQLite interfaces. [Ed25519 API](https://cryptography.io/en/latest/hazmat/primitives/asymmetric/ed25519/) · [SQLite API](https://docs.python.org/3/library/sqlite3.html)
 
 The study evaluates conditional workloads, local reference execution, evidence consistency and declarations within the authenticated scope. Physical deletion, custodian truthfulness, undisclosed copies or custodians, anonymity, regulatory compliance and deployment performance remain outside those findings. The executed false-declaration fixture records this boundary explicitly.
+
+## Manuscript analyses beyond the simulator
+
+Run these from the repository root after the publication run has written `runs/publication`:
+
+```bash
+python paired_stream_analysis.py
+python operational_access_analysis.py
+python plot_temporal_evidence.py
+```
+
+`paired_stream_analysis.py` compares pooled and separate origin and request streams on the same simulated arrivals, checks the fixed-window identity for every window, and compares the conditional wrapped-Poisson prediction of extra anchors with the observed counts. It writes `paper_results/paired_stream_results.csv`, `paired_window_overhead.csv` and `poisson_overhead_calibration.csv`.
+
+`certification_wait_experiment.py` runs matched 96-case schedules on the signed local quorum backend at 25 and 100 ms windows and writes `paper_results/certification_wait_*.{csv,json}`. Its timings are wall-clock measurements and depend on the host. The stored results were measured on an Intel Core 5 120U with 16 GiB of memory. Rerun it, then rerun `plot_temporal_evidence.py`, to measure on another host.
+
+`operational_access_analysis.py` reproduces the Southern California Edison third-party data-request statistics from the normalized, dated snapshot in `paper_results/sce_access_case_dates.csv`. Pass `--workbook` with the publisher's public workbook to rebuild the snapshot. The source URL and both hashes are in `paper_results/sce_access_manifest.json`.
+
+`plot_temporal_evidence.py` renders the two Seaborn figures into `paper_figures/` from the stored outputs.
+
+## Networked quorum, baseline verifiers, rate headroom and proof
+
+`networked_quorum.py` runs each of the four validators as its own process with its own key and durable prepare records, and serves prepare and commit requests over TCP. The leader produces certificates that the unchanged verifier accepts. `setup` writes keys and the public registry, `validator` starts one validator (optionally with an emulated round-trip delay), and `bench` measures certification latency and records failures when validators are stopped. `certification_wait_experiment.py --backend networked` reruns the case-wait benchmark against these processes and writes tagged outputs next to the in-process results.
+
+`baseline_verifier_comparison.py` applies the same signed fixtures and attacks to three verifiers: inclusion-only checks (what an authenticated log establishes), signed-consistency checks without an independent target (what quorum-certified deletion records establish), and full HTGL inspection. It writes `paper_results/baseline_verifier_comparison.csv`.
+
+`rate_headroom_analysis.py` reads the publication run and reports by how much every governance rate could grow before batched anchor demand reaches a given service rate, the same check over the whole uncertainty sweep, and retained bytes per logical event so that readers can apply their own rates.
+
+`PROOF.md` gives the full proof of the target-binding theorem in Section III and a certificate-soundness lemma.
+
